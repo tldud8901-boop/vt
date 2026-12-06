@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피클 작업함</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--line:#e2e5dc;--text:#1c2118;--mute:#6b7363;--accent:#3f7d3a;--warn:#b45309;--warnbg:#fff4e0;--bad:#b42318;--ok:#2f6f2b;--chip:#edf0e8}
+@media (prefers-color-scheme:dark){:root{--bg:#141712;--card:#1d211a;--line:#2f3529;--text:#e8ecdf;--mute:#9aa38f;--accent:#7cc276;--warn:#f0b35a;--warnbg:#3a2c12;--bad:#f08a80;--ok:#8fd389;--chip:#272c22}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
+header h1{font-size:17px;margin:0;margin-right:auto}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){button.primary{color:#10140e}}
+button.danger{color:var(--bad)}
+input,textarea,select{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+textarea{min-height:70px;resize:vertical}
+main{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:16px;padding:16px;max-width:1200px;margin:0 auto}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);cursor:pointer;text-align:left;width:100%}
+.item.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.item.attn{background:var(--warnbg);border-color:var(--warn)}
+.item .t{font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--mute);font-size:12.5px}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--mute);margin-right:4px}
+.chip.needs_confirmation,.chip.attn{background:var(--warnbg);color:var(--warn)}
+.chip.done{color:var(--ok)}.chip.rejected{color:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button.on{background:var(--chip);font-weight:600}
+h2{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere}
+h3{font-size:13px;color:var(--mute);margin:16px 0 6px;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}
+.msg{border-left:3px solid var(--line);padding:6px 10px;margin:8px 0}
+.msg.owner{border-color:var(--accent)}
+.msg.question,.msg.confirm_request{border-color:var(--warn)}
+.files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.files img,.files video{max-width:220px;max-height:160px;border-radius:8px;border:1px solid var(--line);display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.banner{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin:10px 0}
+label{font-size:13px;color:var(--mute);display:block;margin:8px 0 3px}
+label.inline{display:flex;gap:6px;align-items:center;margin:0}
+label.inline input{width:auto}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);max-width:640px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+#err{color:var(--bad);font-size:13px}
+.empty{color:var(--mute);padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>🥒 피클 작업함</h1>
+  <span id="err"></span>
+  <button id="btnNew" class="primary">새 작업 보내기</button>
+  <button id="btnPrompt">피클 연동 지시문</button>
+  <button id="btnKey">키 변경</button>
+</header>
+<main>
+  <section>
+    <div class="tabs" id="tabs"></div>
+    <div class="list" id="list"></div>
+  </section>
+  <section class="card" id="detail"><div class="empty">왼쪽에서 작업을 선택하세요.</div></section>
+</main>
+
+<dialog id="dlgKey"><form method="dialog">
+  <h2>주인 키 입력</h2>
+  <p class="meta">서버를 처음 실행할 때 터미널에 나온 <b>주인 키(own_…)</b>를 넣으세요. 이 브라우저에만 저장됩니다.</p>
+  <input id="keyInput" type="password" autocomplete="off" placeholder="own_...">
+  <div class="row"><button class="primary" value="ok">저장</button></div>
+</form></dialog>
+
+<dialog id="dlgNew"><form id="formNew">
+  <h2>새 작업 보내기</h2>
+  <label>받는 쪽</label>
+  <select id="newTo"><option value="pickle">pickle (피클)</option><option value="local">local (클로드/코덱스)</option></select>
+  <label>제목</label><input id="newTitle" maxlength="200">
+  <label>내용</label><textarea id="newBody" required></textarea>
+  <label>첨부파일</label><input id="newFiles" type="file" multiple>
+  <div class="row"><label class="inline"><input id="newPre" type="checkbox"> 결제·연락 등 민감한 작업이어도 미리 승인하고 보내기</label></div>
+  <div class="row"><button class="primary">보내기</button><button type="button" id="newCancel">취소</button></div>
+</form></dialog>
+
+<dialog id="dlgPrompt">
+  <h2>피클 연동 지시문</h2>
+  <p class="meta">아래 내용을 통째로 복사해서 피클 채팅방에 붙여넣으세요. 에이전트 키가 들어 있으니 다른 곳에는 공유하지 마세요.</p>
+  <textarea id="promptText" readonly style="min-height:320px;font-size:13px"></textarea>
+  <div class="row"><button class="primary" id="promptCopy">복사</button><button id="promptClose">닫기</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  for (const k of kids) n.append(k);
+  return n;
+};
+const STATUS = {pending:'대기', in_progress:'진행 중', needs_confirmation:'확인 필요', done:'완료', rejected:'거절됨'};
+const KIND = {status:'진행 보고', question:'질문', reply:'답글', confirm_request:'확인 요청', decision:'결정'};
+const TABS = [['attn','답변 필요'],['open','진행 중'],['closed','완료'],['all','전체']];
+let key = '', tasks = [], tab = 'attn', selected = null, detailStamp = '';
+try { key = localStorage.getItem('pickle_owner_key') || ''; } catch (e) {}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({Authorization: 'Bearer ' + key}, opts.headers || {});
+  if (opts.json) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
+  const res = await fetch(path, Object.assign({}, opts, {headers}));
+  if (res.status === 401) { askKey(); throw new Error('키가 맞지 않습니다.'); }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { const j = await res.json(); detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch (e) {}
+    throw new Error(detail);
+  }
+  return opts.raw ? res : res.json();
+}
+const fail = e => { $('err').textContent = e.message || String(e); };
+const fmt = iso => iso ? new Date(iso).toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+
+function askKey() { $('keyInput').value = ''; if (!$('dlgKey').open) $('dlgKey').showModal(); }
+$('dlgKey').addEventListener('close', () => {
+  const v = $('keyInput').value.trim();
+  if (v) { key = v; try { localStorage.setItem('pickle_owner_key', v); } catch (e) {} refresh(); }
+});
+$('btnKey').onclick = askKey;
+
+function inTab(t) {
+  const open = ['pending', 'in_progress', 'needs_confirmation'].includes(t.status);
+  return tab === 'all' || (tab === 'attn' && t.waiting_owner) || (tab === 'open' && open) || (tab === 'closed' && !open);
+}
+function renderList() {
+  const tabs = $('tabs'); tabs.replaceChildren();
+  for (const [id, label] of TABS) {
+    const n = id === 'attn' ? tasks.filter(t => t.waiting_owner).length : 0;
+    const b = el('button', {textContent: label + (n ? ` (${n})` : ''), className: tab === id ? 'on' : ''});
+    b.onclick = () => { tab = id; renderList(); };
+    tabs.append(b);
+  }
+  const list = $('list'); list.replaceChildren();
+  const shown = tasks.filter(inTab);
+  if (!shown.length) list.append(el('div', {className: 'empty', textContent: tab === 'attn' ? '답변을 기다리는 작업이 없습니다.' : '작업이 없습니다.'}));
+  for (const t of shown) {
+    const b = el('button', {className: 'item' + (t.id === selected ? ' sel' : '') + (t.waiting_owner ? ' attn' : '')});
+    b.append(el('div', {className: 't', textContent: t.title}));
+    const meta = el('div', {className: 'meta'});
+    meta.append(el('span', {className: 'chip ' + t.status, textContent: STATUS[t.status] || t.status}));
+    meta.append(`${t.from} → ${t.to} · ${fmt(t.updated_at)}`);
+    b.append(meta);
+    if (t.last_message) b.append(el('div', {className: 'meta', textContent: `${t.last_message.from}: ${t.last_message.body.slice(0, 80)}`}));
+    b.onclick = () => { selected = t.id; detailStamp = ''; renderList(); loadDetail(); };
+    list.append(b);
+  }
+}
+
+function fileChips(files) {
+  const box = el('div', {className: 'files'});
+  for (const f of files || []) {
+    const b = el('button', {textContent: `📎 ${f.filename} (${size(f.size)})`});
+    b.onclick = async () => {
+      try {
+        const res = await api(f.url, {raw: true});
+        const url = URL.createObjectURL(await res.blob());
+        if (/^image\//.test(f.content_type)) b.replaceWith(el('img', {src: url, alt: f.filename}));
+        else if (/^video\//.test(f.content_type)) b.replaceWith(el('video', {src: url, controls: true}));
+        else { el('a', {href: url, download: f.filename}).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
+      } catch (e) { fail(e); }
+    };
+    box.append(b);
+  }
+  return box;
+}
+
+async function uploadAll(input) {
+  const ids = [];
+  for (const f of input.files) {
+    const fd = new FormData(); fd.append('file', f); fd.append('uploaded_by', 'owner');
+    ids.push((await api('/api/upload', {method: 'POST', body: fd})).id);
+  }
+  return ids;
+}
+
+async function loadDetail() {
+  if (!selected) return;
+  let t;
+  try { t = (await api('/api/tasks/' + selected)).task; } catch (e) { return fail(e); }
+  const stamp = t.updated_at + t.messages.length + t.status;
+  if (stamp === detailStamp) return;   // 바뀐 게 없으면 입력 중인 답글을 지우지 않는다
+  detailStamp = stamp;
+  const d = $('detail'); d.replaceChildren();
+  d.append(el('h2', {textContent: t.title}));
+  const meta = el('div', {className: 'meta'});
+  meta.append(el('span', {className: 'chip ' + t.status, textContent: STATUS[t.status] || t.status}));
+  meta.append(`${t.from} → ${t.to} · ${fmt(t.created_at)} · ${t.id}`);
+  d.append(meta);
+  if (t.status === 'needs_confirmation') {
+    const b = el('div', {className: 'banner'});
+    b.append(el('b', {textContent: '확인 필요 — 승인하기 전에는 실행되지 않습니다.'}));
+    if (t.sensitive_reason) b.append(el('div', {className: 'meta', textContent: '감지된 항목: ' + t.sensitive_reason}));
+    const note = el('input', {placeholder: '메모(선택): 예) 3만원 이하로만'});
+    const ok = el('button', {className: 'primary', textContent: '승인'});
+    const no = el('button', {className: 'danger', textContent: '거절'});
+    const decide = approve => async () => {
+      try { await api(`/api/tasks/${t.id}/decision`, {method: 'POST', json: {approve, note: note.value}}); detailStamp = ''; refresh(); } catch (e) { fail(e); }
+    };
+    ok.onclick = decide(true); no.onclick = decide(false);
+    b.append(el('div', {className: 'row'}, note), el('div', {className: 'row'}, ok, no));
+    d.append(b);
+  }
+  d.append(el('h3', {textContent: '원문'}), el('pre', {textContent: t.body}), fileChips(t.attachments));
+  if (t.messages.length) d.append(el('h3', {textContent: '대화'}));
+  for (const m of t.messages) {
+    const box = el('div', {className: `msg ${m.kind} ${m.from === 'owner' ? 'owner' : ''}`});
+    box.append(el('div', {className: 'meta', textContent: `${m.from} · ${KIND[m.kind] || m.kind} · ${fmt(m.created_at)}`}));
+    box.append(el('pre', {textContent: m.body}), fileChips(m.attachments));
+    d.append(box);
+  }
+  if (t.status === 'done' || t.status === 'rejected') {
+    d.append(el('h3', {textContent: '결과'}), el('pre', {textContent: t.result || ''}));
+    if (t.evidence) d.append(el('h3', {textContent: '증빙'}), el('pre', {textContent: t.evidence}));
+    d.append(fileChips(t.result_attachments));
+  } else {
+    d.append(el('h3', {textContent: '답글 달기'}));
+    const ta = el('textarea', {placeholder: '피클/로컬 AI에게 답글…'});
+    const files = el('input', {type: 'file', multiple: true});
+    const send = el('button', {className: 'primary', textContent: '답글 보내기'});
+    send.onclick = async () => {
+      if (!ta.value.trim()) return;
+      send.disabled = true;
+      try {
+        const attachments = await uploadAll(files);
+        await api(`/api/tasks/${t.id}/messages`, {method: 'POST', json: {from: 'owner', kind: 'reply', body: ta.value, attachments}});
+        detailStamp = ''; refresh();
+      } catch (e) { fail(e); send.disabled = false; }
+    };
+    const row = el('div', {className: 'row'}, send);
+    if (t.to === 'owner') {   // 나에게 온 요청은 답하면서 바로 닫을 수 있다
+      const close = el('button', {textContent: '답하고 닫기'});
+      close.onclick = async () => {
+        if (!ta.value.trim()) return;
+        try {
+          const attachments = await uploadAll(files);
+          await api(`/api/tasks/${t.id}/result`, {method: 'POST', json: {from: 'owner', result: ta.value, attachments}});
+          detailStamp = ''; refresh();
+        } catch (e) { fail(e); }
+      };
+      row.append(close);
+    }
+    d.append(ta, el('div', {className: 'row'}, files), row);
+  }
+}
+
+async function refresh() {
+  if (!key) return askKey();
+  try {
+    tasks = (await api('/api/tasks')).tasks;
+    $('err').textContent = '';
+    if (tab === 'attn' && !tasks.some(t => t.waiting_owner) && !selected) tab = 'open';
+    renderList();
+    loadDetail();
+  } catch (e) { fail(e); }
+}
+
+$('btnNew').onclick = () => $('dlgNew').showModal();
+$('newCancel').onclick = () => $('dlgNew').close();
+$('formNew').onsubmit = async ev => {
+  ev.preventDefault();
+  try {
+    const attachments = await uploadAll($('newFiles'));
+    const r = await api('/api/messages', {method: 'POST', json: {from: 'owner', to: $('newTo').value, title: $('newTitle').value, body: $('newBody').value, attachments, pre_approved: $('newPre').checked}});
+    $('formNew').reset(); $('dlgNew').close();
+    selected = r.task.id; detailStamp = ''; tab = 'all'; refresh();
+  } catch (e) { fail(e); }
+};
+$('btnPrompt').onclick = async () => {
+  try {
+    const r = await api('/api/pickle-prompt?base=' + encodeURIComponent(location.origin));
+    $('promptText').value = r.prompt; $('dlgPrompt').showModal();
+  } catch (e) { fail(e); }
+};
+$('promptCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('promptText').value); $('promptCopy').textContent = '복사됨'; }
+  catch (e) { $('promptText').select(); }
+};
+$('promptClose').onclick = () => $('dlgPrompt').close();
+
+refresh();
+setInterval(() => { if (!document.hidden && key) refresh(); }, 5000);
+</script>
+</body>
+</html>
