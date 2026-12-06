@@ -110,6 +110,12 @@ def main() -> None:
     ap.add_argument("--no-tunnel", action="store_true")
     args = ap.parse_args()
 
+    # Windows 콘솔(cp949)이 못 찍는 글자 때문에 죽지 않게 한다.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ensure_deps()
     os.chdir(HERE)
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1",
